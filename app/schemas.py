@@ -31,4 +31,4 @@ class PedidoExercicio(BaseModel):
 
 
 class PedidoCorrecao(BaseModel):
-    codigo: str = Field(min_length=1, max_length=5000)
+    codigo: str  # tamanho conferido no endpoint (mensagem em português)
