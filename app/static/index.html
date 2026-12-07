@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python no bolso</title>
+<style>
+  :root { --bg:#0f1720; --card:#18222e; --borda:#2a3948; --texto:#e8eef4; --suave:#9fb0c0;
+          --azul:#4cc2ff; --verde:#4ade80; --verm:#ff6b6b; --amarelo:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--texto); font:16px/1.5 system-ui,sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px 14px 80px; }
+  h1 { font-size:1.35rem; margin:4px 0 2px; } h1 span { color:var(--azul); }
+  .sub { color:var(--suave); margin:0 0 14px; font-size:.9rem; }
+  .card { background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:14px; margin-bottom:14px; }
+  label { display:block; font-size:.85rem; color:var(--suave); margin:8px 0 4px; }
+  input, select, textarea { width:100%; padding:12px; border-radius:10px; border:1px solid var(--borda);
+        background:#0c131b; color:var(--texto); font:inherit; }
+  textarea { font-family:ui-monospace,Consolas,monospace; font-size:.95rem; min-height:140px; white-space:pre; tab-size:4; }
+  button { min-height:46px; padding:0 16px; border:0; border-radius:10px; font:inherit; font-weight:600;
+           background:var(--azul); color:#06202e; cursor:pointer; }
+  button.sec { background:#26384a; color:var(--texto); } button:disabled { opacity:.45; cursor:not-allowed; }
+  .linha { display:flex; gap:10px; margin-top:12px; } .linha > * { flex:1; }
+  .blocos { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+  .bloco { text-align:left; background:#0c131b; color:var(--texto); border:1px dashed #3b5266;
+           font-family:ui-monospace,Consolas,monospace; font-size:.95rem; font-weight:400; white-space:pre; min-height:44px; padding:8px 12px; overflow-x:auto; }
+  .bloco.usado { opacity:.3; }
+  .exemplo { font-family:ui-monospace,Consolas,monospace; font-size:.85rem; background:#0c131b; border-radius:8px; padding:8px 10px; white-space:pre-wrap; }
+  #explicacao { white-space:pre-wrap; min-height:1.5em; }
+  .selo { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.8rem; font-weight:700; }
+  .ok { background:#14532d; color:var(--verde); } .nao { background:#5b1f1f; color:#ffb4b4; }
+  .tool { color:var(--amarelo); font-size:.85rem; margin:4px 0; }
+  .erro { background:#4a1d1d; border:1px solid var(--verm); color:#ffd0d0; padding:10px; border-radius:10px; margin-bottom:12px; }
+  .oculto { display:none; } .cursor::after { content:"▍"; color:var(--azul); animation:p 1s steps(1) infinite; }
+  @keyframes p { 50% { opacity:0; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Python <span>no bolso</span></h1>
+  <p class="sub">Treino de lógica: gere um exercício, monte ou digite o código e receba a correção.</p>
+
+  <div id="erro" class="erro oculto" role="alert"></div>
+
+  <section class="card">
+    <label for="tema">Tema</label>
+    <input id="tema" list="temas" value="loops" maxlength="40" autocomplete="off">
+    <datalist id="temas"><option value="loops"><option value="listas"><option value="condicionais"><option value="strings"><option value="funções"></datalist>
+    <label for="dif">Dificuldade</label>
+    <select id="dif"><option value="facil">Fácil</option><option value="medio">Médio</option><option value="dificil">Difícil</option></select>
+    <div class="linha"><button id="gerar">Gerar exercício</button></div>
+  </section>
+
+  <section id="exercicio" class="card oculto">
+    <h2 id="titulo" style="margin:0 0 6px;font-size:1.1rem"></h2>
+    <div id="enunciado"></div>
+    <label>Exemplo</label>
+    <div id="exemplo" class="exemplo"></div>
+    <label>Toque nos blocos para montar a solução (ou digite abaixo)</label>
+    <div id="blocos" class="blocos"></div>
+    <label for="codigo">Seu código</label>
+    <textarea id="codigo" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Monte com os blocos ou digite aqui"></textarea>
+    <div class="linha">
+      <button id="desfazer" class="sec">Desfazer bloco</button>
+      <button id="corrigir">Corrigir</button>
+    </div>
+  </section>
+
+  <section id="resultado" class="card oculto">
+    <div id="selo"></div>
+    <div id="tools"></div>
+    <div id="explicacao"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let exercicioId = null, usados = [];
+
+function mostrarErro(msg) { $("erro").textContent = msg; $("erro").classList.toggle("oculto", !msg); }
+
+async function erroDaResposta(r) {
+  try { return (await r.json()).detail; } catch { return "Algo deu errado. Tente de novo."; }
+}
+
+$("gerar").onclick = async () => {
+  mostrarErro(""); $("gerar").disabled = true; $("gerar").textContent = "Gerando…";
+  try {
+    const r = await fetch("/api/exercicios", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tema: $("tema").value.trim(), dificuldade: $("dif").value }) });
+    if (!r.ok) throw new Error(await erroDaResposta(r));
+    const ex = await r.json();
+    exercicioId = ex.id; usados = [];
+    $("titulo").textContent = ex.titulo; $("enunciado").textContent = ex.enunciado;
+    $("exemplo").textContent = "Entrada:\n" + (ex.exemplo.entrada || "(vazia)") + "\nSaída esperada:\n" + ex.exemplo.saida_esperada;
+    $("codigo").value = ""; $("resultado").classList.add("oculto");
+    const box = $("blocos"); box.replaceChildren();
+    ex.blocos.forEach((linha, i) => {
+      const b = document.createElement("button");
+      b.className = "bloco"; b.textContent = linha; b.dataset.i = i;
+      b.onclick = () => {
+        if (b.classList.contains("usado")) return;
+        b.classList.add("usado"); usados.push(b);
+        const c = $("codigo"); c.value += (c.value && !c.value.endsWith("\n") ? "\n" : "") + linha;
+      };
+      box.appendChild(b);
+    });
+    $("exercicio").classList.remove("oculto");
+  } catch (e) { mostrarErro(e.message || "Falha de conexão."); }
+  finally { $("gerar").disabled = false; $("gerar").textContent = "Gerar exercício"; }
+};
+
+$("desfazer").onclick = () => {
+  const b = usados.pop(); if (!b) return;
+  b.classList.remove("usado");
+  const c = $("codigo"), linhas = c.value.split("\n");
+  const k = linhas.lastIndexOf(b.textContent); if (k >= 0) linhas.splice(k, 1);
+  c.value = linhas.join("\n");
+};
+
+// Lê o streaming SSE (Server-Sent Events) com fetch: POST não funciona com EventSource.
+$("corrigir").onclick = async () => {
+  mostrarErro("");
+  const codigo = $("codigo").value;
+  if (!codigo.trim()) return mostrarErro("Monte ou digite algum código antes de corrigir.");
+  $("corrigir").disabled = true;
+  $("resultado").classList.remove("oculto"); $("selo").replaceChildren(); $("tools").replaceChildren();
+  const expl = $("explicacao"); expl.textContent = ""; expl.classList.add("cursor");
+  try {
+    const r = await fetch(`/api/exercicios/${exercicioId}/corrigir`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigo }) });
+    if (!r.ok) throw new Error(await erroDaResposta(r));
+    const leitor = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { done, value } = await leitor.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let fim; while ((fim = buf.indexOf("\n\n")) >= 0) { tratar(buf.slice(0, fim)); buf = buf.slice(fim + 2); }
+    }
+  } catch (e) { mostrarErro(e.message || "Falha de conexão."); $("resultado").classList.add("oculto"); }
+  finally { expl.classList.remove("cursor"); $("corrigir").disabled = false; }
+};
+
+function tratar(bloco) {
+  const ev = bloco.match(/^event: (.*)$/m)?.[1], dados = JSON.parse(bloco.match(/^data: (.*)$/m)?.[1] || "{}");
+  if (ev === "texto") $("explicacao").textContent += dados.t;       // textContent: nunca HTML do modelo
+  else if (ev === "ferramenta") {
+    const d = document.createElement("div"); d.className = "tool";
+    d.textContent = `🔧 ${dados.nome} (${dados.ms} ms)`; $("tools").appendChild(d);
+  } else if (ev === "fim") {
+    const s = document.createElement("span"); s.className = "selo " + (dados.passou ? "ok" : "nao");
+    s.textContent = (dados.passou ? "✔ " : "✘ ") + dados.resumo; $("selo").appendChild(s);
+  } else if (ev === "erro") mostrarErro(dados.mensagem);
+}
+</script>
+</body>
+</html>
