@@ -28,6 +28,7 @@ class Contexto:
     tema: str
     exercicio: ExercicioGerado
     ultimo_resultado: dict | None = None  # guarda o último resultado de rodar_testes
+    ultimo_codigo: str | None = None  # código que gerou esse resultado
     execucoes: list[tuple[str, dict]] = field(default_factory=list)  # (ferramenta, args) efetivamente executados
 
 
@@ -69,6 +70,7 @@ def _rodar_testes(args: dict, ctx: Contexto) -> dict:
     ctx.execucoes.append(("rodar_testes", {"exercicio_id": ctx.exercicio_id}))
     res = rodar_testes_codigo(codigo, ctx.exercicio.testes)
     ctx.ultimo_resultado = res
+    ctx.ultimo_codigo = codigo
     saida = {
         "passou_tudo": res["passou_tudo"], "passaram": res["passaram"], "total": res["total"],
         "detalhes": embrulhar_dado("RESULTADO_DOS_TESTES", json.dumps(res["casos"], ensure_ascii=False)),
